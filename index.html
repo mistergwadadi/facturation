@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#0b5fff"><meta name="apple-mobile-web-app-capable" content="yes"><title>Facturation micro-entreprise</title>
+<meta name="claude:search" content="Application de facturation pour micro-entrepreneur français. On renseigne son entreprise, on crée des factures numérotées avec les mentions légales (TVA non applicable art. 293 B), on suit les factures payées ou impayées et le chiffre d'affaires. Style sobre, bleu et blanc, comme un petit logiciel de devis et factures.">
+<style>
+:root{--b:#0b5fff;--bg:#f4f6fb}*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:#16202e}
+header{background:var(--b);color:#fff;padding:16px;text-align:center}
+main{max-width:820px;margin:auto;padding:12px}
+nav{display:flex;gap:6px;margin:8px 0}nav button{flex:1}
+.card{background:#fff;border-radius:12px;padding:14px;margin:10px 0;box-shadow:0 1px 4px #0002}
+input,select,textarea{width:100%;padding:9px;margin:4px 0;border:1px solid #bbc;border-radius:8px;font:inherit}
+button{background:var(--b);color:#fff;border:0;padding:10px 16px;border-radius:8px;font:inherit;cursor:pointer}
+button.alt{background:#e3e8f5;color:#16202e}button.ok{background:#0a8f4d}
+.row{display:grid;grid-template-columns:3fr 1fr 1fr auto;gap:6px;align-items:center}
+.kpi{display:flex;gap:8px}.kpi div{flex:1;background:#fff;border-radius:12px;padding:12px;text-align:center;box-shadow:0 1px 4px #0002}
+.kpi b{display:block;font-size:1.4em}
+table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px solid #eee;text-align:left}
+.tag{border-radius:20px;padding:2px 10px;font-size:.85em}.p{background:#d5f5e3}.u{background:#fde3e3}
+#doc{background:#fff;color:#000;padding:22px;border-radius:6px;border:1px solid #ccc;font-size:.95em;line-height:1.45}
+.err{color:#c00}
+@media print{body{background:#fff}header,nav,.kpi,.card:not(#doc),#docbtn,#v2,#v3{display:none!important}#doc{border:0;box-shadow:none}}
+</style></head><body>
+<header><h1>🧾 Ma facturation</h1></header>
+<main>
+<nav><button id="n1">Factures</button><button id="n2" class="alt">Nouvelle facture</button><button id="n3" class="alt">Mon entreprise</button></nav>
+
+<section id="v1">
+ <div class="kpi"><div>Facturé cette année<b id="k1">0 €</b></div><div>Payé<b id="k2">0 €</b></div><div>À encaisser<b id="k3">0 €</b></div></div>
+ <div class="card"><table><thead><tr><th>N°</th><th>Date</th><th>Client</th><th>Total</th><th>Statut</th><th></th></tr></thead><tbody id="tb"></tbody></table><div id="vide">Aucune facture pour l'instant.</div></div>
+ <div class="card" id="doc" hidden></div>
+ <div class="card"><b>Sauvegarde</b> (à faire régulièrement) <button class="alt" onclick="exporte()">Exporter</button> <label class="alt" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#e3e8f5;cursor:pointer">Importer<input type="file" accept=".json" onchange="importe(event)" hidden></label> <span id="bk"></span></div>
+ <div id="docbtn" hidden><button onclick="copie()">Copier le texte de la facture</button> <button class="ok" onclick="dlPdf()">Télécharger le PDF</button> <button class="alt" onclick="window.print()">Imprimer</button> <button class="ok" onclick="mailPdf()">Envoyer par e-mail</button> <button class="alt" onclick="ferme()">Fermer</button> <span id="cp"></span></div>
+</section>
+
+<section id="v2" hidden>
+ <div class="card">
+  <h3>Nouveau document</h3>
+  <select id="ty"><option value="facture">Facture</option><option value="devis">Devis (valable 30 jours)</option></select>
+  <input id="cn" placeholder="Nom du client">
+  <input id="ca" placeholder="Adresse du client">
+  <input id="ce" placeholder="E-mail ou téléphone du client (facultatif)">
+  <label>Date de la prestation / de la facture</label><input id="dt" type="date">
+  <label>Paiement</label><select id="pay"><option>Paiement à réception</option><option>Paiement sous 15 jours</option><option>Paiement sous 30 jours</option></select>
+  <b>Lignes</b><div id="lg"></div>
+  <button class="alt" onclick="addL()">+ Ajouter une ligne</button>
+  <h3>Total : <span id="tot">0,00 €</span></h3>
+  <button onclick="creer()">Créer la facture</button> <span id="e2" class="err"></span>
+ </div>
+</section>
+
+<section id="v3" hidden>
+ <div class="card">
+  <h3>Mon entreprise (apparaît sur les factures)</h3>
+  <input id="sn" placeholder="Nom et prénom">
+  <input id="sa" placeholder="Adresse complète">
+  <input id="ss" placeholder="SIRET">
+  <input id="sc" placeholder="Téléphone ou e-mail">
+  <input id="si" placeholder="IBAN (facultatif, pour le virement)">
+  <input id="sp" placeholder="Activité (ex : Dépannage informatique et réseau)">
+  <button onclick="saveS()">Enregistrer</button> <span id="e3"></span>
+ </div>
+</section>
+</main>
+<script src="jspdf.umd.min.js"></script><script src="pdf.js"></script>
+<script>
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const eur=n=>(n||0).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
+const dfr=d=>d?d.split("-").reverse().join("/"):"";
+let DB=null,S={},F=[],cur=null;
+
+// Base locale (navigateur de l'appareil) : même interface que la base partagée
+function mkDB(){const subs=[],all=()=>JSON.parse(localStorage.facturation||"{}"),save=o=>{localStorage.facturation=JSON.stringify(o);subs.forEach(f=>f())};
+ return{doc:p=>({set:async d=>{const o=all();o[p]=d;save(o)},merge:async d=>{const o=all();o[p]={...o[p],...d};save(o)},
+  onSnapshot:cb=>{const f=()=>{const v=all()[p];cb({exists:!!v,data:()=>v})};subs.push(f);f()}}),
+  collection:c=>({onSnapshot:cb=>{const f=()=>{const o=all();cb({docs:Object.keys(o).filter(k=>k.startsWith(c+"/")).map(k=>({id:k.slice(c.length+1),data:()=>o[k]}))})};subs.push(f);f()}})}}
+function exporte(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([localStorage.facturation||"{}"],{type:"application/json"}));a.download="sauvegarde-facturation-"+new Date().toISOString().slice(0,10)+".json";a.click()}
+function importe(e){const r=new FileReader();r.onload=()=>{try{JSON.parse(r.result);localStorage.facturation=r.result;location.reload()}catch(x){$("bk").textContent="Fichier invalide"}};r.readAsText(e.target.files[0])}
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+// onglets
+const T={n1:"v1",n2:"v2",n3:"v3"};
+for(const k in T)$(k).onclick=()=>{for(const j in T){$(T[j]).hidden=j!=k;$(j).className=j==k?"":"alt"}};
+// base de données
+(async()=>{
+ DB=mkDB();
+ if(!DB){$("vide").textContent="Base indisponible : les données ne seront pas sauvegardées.";return}
+ DB.doc("settings/main").onSnapshot(s=>{S=s.exists?s.data():{};fillS();if(!s.exists&&!$("sn").value)$("n3").click()});
+ DB.collection("invoices").onSnapshot(s=>{F=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.num<b.num?1:-1);aff()});
+})();
+function fillS(){["sn","sa","ss","sc","si","sp"].forEach(i=>{if(document.activeElement!==$(i))$(i).value=S[i]||""})}
+async function saveS(){const d={};["sn","sa","ss","sc","si","sp"].forEach(i=>d[i]=$(i).value.trim());
+ try{await DB.doc("settings/main").set(d);$("e3").textContent="✅ Enregistré"}catch(e){$("e3").textContent="Erreur d'enregistrement"}}
+// lignes
+function addL(d="",q=1,p=""){const r=document.createElement("div");r.className="row";
+ r.innerHTML=`<input class="ld" placeholder="Description (ex : Dépannage Wi-Fi, 2 h)"><input class="lq" type="number" min="0" step="any" placeholder="Qté"><input class="lp" type="number" min="0" step="any" placeholder="Prix unit. €"><button class="alt" type="button">✕</button>`;
+ r.querySelector(".ld").value=d;r.querySelector(".lq").value=q;r.querySelector(".lp").value=p;
+ r.querySelector("button").onclick=()=>{r.remove();calc()};r.addEventListener("input",calc);$("lg").append(r);calc()}
+function lignes(){return[...document.querySelectorAll("#lg .row")].map(r=>({d:r.querySelector(".ld").value.trim(),q:+r.querySelector(".lq").value||0,pu:+r.querySelector(".lp").value||0})).filter(l=>l.d&&l.q&&l.pu)}
+const tot=L=>L.reduce((s,l)=>s+l.q*l.pu,0);
+function calc(){$("tot").textContent=eur(tot(lignes()))}
+$("dt").value=new Date().toISOString().slice(0,10);addL();
+// création
+async function creer(){
+ const L=lignes(),cn=$("cn").value.trim();
+ if(!cn||!L.length){$("e2").textContent="Il faut un client et au moins une ligne complète.";return}
+ if(!S.sn||!S.ss){$("e2").textContent="Remplis d'abord « Mon entreprise ».";return}
+ const an=($("dt").value||"").slice(0,4)||new Date().getFullYear();
+ const type=$("ty").value,P=type=="devis"?"D":"F";
+ const n=F.filter(f=>f.num.startsWith(P+"-"+an)).length+1;
+ const num=`${P}-${an}-${String(n).padStart(3,"0")}`;
+ try{await DB.doc("invoices/"+num).set({num,type,date:$("dt").value,cn,ca:$("ca").value.trim(),ce:$("ce").value.trim(),pay:$("pay").value,L,total:tot(L),paid:false});
+  $("e2").textContent="";$("cn").value=$("ca").value=$("ce").value="";$("lg").innerHTML="";addL();$("n1").click();voir(num)}
+ catch(e){$("e2").textContent="Erreur d'enregistrement."}}
+// liste
+function aff(){
+ const an=String(new Date().getFullYear()),FA=F.filter(f=>f.type!="devis"),y=FA.filter(f=>f.date.startsWith(an));
+ $("k1").textContent=eur(y.reduce((s,f)=>s+f.total,0));
+ $("k2").textContent=eur(y.filter(f=>f.paid).reduce((s,f)=>s+f.total,0));
+ $("k3").textContent=eur(FA.filter(f=>!f.paid).reduce((s,f)=>s+f.total,0));
+ $("vide").hidden=F.length>0;
+ $("tb").innerHTML=F.map(f=>`<tr><td>${esc(f.num)}</td><td>${dfr(f.date)}</td><td>${esc(f.cn)}</td><td>${eur(f.total)}</td><td>${f.type=="devis"?`<span class="tag">Devis</span>`:`<span class="tag ${f.paid?"p":"u"}">${f.paid?"Payée":"À payer"}</span>`}</td><td><button class="alt" data-v="${esc(f.num)}">Voir</button> ${f.type=="devis"?`<button class="ok" data-c="${esc(f.num)}">→ Facture</button>`:`<button class="${f.paid?"alt":"ok"}" data-p="${esc(f.num)}">${f.paid?"Impayée":"Payée ✓"}</button>`}</td></tr>`).join("");
+ if(cur)voir(cur)}
+$("tb").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+ if(b.dataset.v)voir(b.dataset.v);
+ if(b.dataset.c){const d=F.find(x=>x.num==b.dataset.c),an=d.date.slice(0,4)||new Date().getFullYear(),
+  num=`F-${an}-${String(F.filter(f=>f.num.startsWith("F-"+an)).length+1).padStart(3,"0")}`;
+  DB.doc("invoices/"+num).set({...d,num,type:"facture",paid:false,date:new Date().toISOString().slice(0,10)}).then(()=>voir(num))}
+ if(b.dataset.p){const f=F.find(x=>x.num==b.dataset.p);DB.doc("invoices/"+f.num).merge({paid:!f.paid})}});
+// facture affichée + texte
+function texte(f){const e=S;return[
+`${f.type=="devis"?"DEVIS":"FACTURE"} ${f.num}`,`Date : ${dfr(f.date)}`,"",
+`${e.sn||""}`,`${e.sa||""}`,`SIRET : ${e.ss||""}`,`${e.sc||""}`,"",
+`Client : ${f.cn}`,`${f.ca||""}`,"",
+...f.L.map(l=>`- ${l.d} : ${l.q} x ${eur(l.pu)} = ${eur(l.q*l.pu)}`),"",
+`TOTAL${f.type=="devis"?"":" À PAYER"} : ${eur(f.total)}`,"TVA non applicable, art. 293 B du CGI.","",
+f.type=="devis"?"Devis valable 30 jours. Bon pour accord (date, signature) :":`Conditions : ${f.pay}.`,e.si&&f.type!="devis"?`Virement : IBAN ${e.si}`:"",
+f.type=="devis"?"":"Pas d'escompte pour paiement anticipé. En cas de retard de paiement : pénalité égale à 3 fois le taux d'intérêt légal et indemnité forfaitaire de recouvrement de 40 €."].filter((x,i,a)=>x!==""||a[i-1]!=="").join("\n")}
+function voir(num){const f=F.find(x=>x.num==num);if(!f)return;cur=num;const e=S;
+ $("doc").hidden=$("docbtn").hidden=false;
+ const dv=f.type=="devis";
+ $("doc").innerHTML=`<h2>${dv?"DEVIS":"FACTURE"} ${esc(f.num)}</h2><div>Date : ${dfr(f.date)}</div><br>
+ <b>${esc(e.sn)}</b><br>${esc(e.sa)}<br>SIRET : ${esc(e.ss)}<br>${esc(e.sc)}<br>${e.sp?esc(e.sp):""}<br><br>
+ <b>Client :</b> ${esc(f.cn)}<br>${esc(f.ca)}<br>${esc(f.ce)}<br><br>
+ <table><tr><th>Description</th><th>Qté</th><th>Prix unit.</th><th>Total</th></tr>${f.L.map(l=>`<tr><td>${esc(l.d)}</td><td>${l.q}</td><td>${eur(l.pu)}</td><td>${eur(l.q*l.pu)}</td></tr>`).join("")}</table>
+ <h3 style="text-align:right">TOTAL${dv?"":" À PAYER"} : ${eur(f.total)}</h3>
+ <small>TVA non applicable, art. 293 B du CGI.<br>${dv?"Devis valable 30 jours.<br><br>Bon pour accord (date et signature du client) :":`Conditions : ${esc(f.pay)}.${e.si?`<br>Virement : IBAN ${esc(e.si)}`:""}<br>Pas d'escompte pour paiement anticipé. En cas de retard de paiement : pénalité égale à 3 fois le taux d'intérêt légal et indemnité forfaitaire de recouvrement de 40 €.`}</small>`;
+ $("doc").scrollIntoView({behavior:"smooth"})}
+function dlPdf(){const f=F.find(x=>x.num==cur);if(!f)return;if(!window.jspdf){window.print();return}
+ fabPdf(window.jspdf.jsPDF,f,S).save((f.type=="devis"?"Devis-":"Facture-")+f.num+".pdf")}
+function mailPdf(){const f=F.find(x=>x.num==cur);if(!f)return;if(!window.jspdf){$("cp").textContent="PDF indisponible";return}
+ const dv=f.type=="devis",doc=fabPdf(window.jspdf.jsPDF,f,S),nom=(dv?"Devis-":"Facture-")+f.num+".pdf",
+ sujet=(dv?"Devis ":"Facture ")+f.num+" - "+(S.sn||""),
+ corps=`Bonjour,\n\nVeuillez trouver ci-joint ${dv?"mon devis":"ma facture"} n° ${f.num} d'un montant de ${eur(f.total)}.\n\nCordialement,\n${S.sn||""}`;
+ const file=new File([doc.output("blob")],nom,{type:"application/pdf"});
+ if(navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:sujet,text:corps}).catch(()=>{});return}
+ doc.save(nom);$("cp").textContent="PDF téléchargé : joins-le au mail qui s'ouvre.";
+ location.href=`mailto:${/@/.test(f.ce)?f.ce:""}?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}`}
+function ferme(){cur=null;$("doc").hidden=$("docbtn").hidden=true}
+async function copie(){const f=F.find(x=>x.num==cur);try{await navigator.clipboard.writeText(texte(f));$("cp").textContent="Copié ✅"}catch(e){$("cp").textContent="Copie refusée : sélectionne le texte à la main."}}
+</script></body></html>
