@@ -1,0 +1,22 @@
+{
+  "name": "facturation",
+  "productName": "Facturation",
+  "version": "1.0.0",
+  "description": "Devis et factures pour micro-entrepreneur, PDF et e-mail",
+  "main": "main.js",
+  "author": { "name": "mistergwadadi", "email": "mistergwadadi@users.noreply.github.com" },
+  "homepage": "https://github.com/mistergwadadi/facturation",
+  "license": "MIT",
+  "scripts": { "start": "electron ." },
+  "devDependencies": { "electron": "^33.2.0", "electron-builder": "^25.1.8" },
+  "build": {
+    "appId": "fr.mistergwadadi.facturation",
+    "productName": "Facturation",
+    "icon": "icon-512.png",
+    "files": ["main.js", "index.html", "pdf.js", "jspdf.umd.min.js", "icon-*.png"],
+    "directories": { "output": "dist" },
+    "win": { "target": "nsis" },
+    "mac": { "target": { "target": "dmg", "arch": ["x64", "arm64"] }, "category": "public.app-category.business" },
+    "linux": { "target": ["AppImage", "deb"], "category": "Office" }
+  }
+}
