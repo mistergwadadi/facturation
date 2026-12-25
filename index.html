@@ -42,6 +42,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px so
   <input id="ce" placeholder="E-mail ou téléphone du client (facultatif)">
   <label>Date de la prestation / de la facture</label><input id="dt" type="date">
   <label>Paiement</label><select id="pay"><option>Paiement à réception</option><option>Paiement sous 15 jours</option><option>Paiement sous 30 jours</option></select>
+  <div id="tvbox" hidden><label>Taux de TVA de ce document</label><select id="tv"></select></div>
   <b>Lignes</b><div id="lg"></div>
   <button class="alt" onclick="addL()">+ Ajouter une ligne</button>
   <h3>Total : <span id="tot">0,00 €</span></h3>
@@ -58,6 +59,10 @@ table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px so
   <input id="sc" placeholder="Téléphone ou e-mail">
   <input id="si" placeholder="IBAN (facultatif, pour le virement)">
   <input id="sp" placeholder="Activité (ex : Dépannage informatique et réseau)">
+  <label>Régime de TVA</label>
+  <select id="sv"><option value="franchise">TVA non applicable (franchise en base, art. 293 B)</option><option value="assujetti">Soumis à la TVA (je facture HT + TVA)</option></select>
+  <input id="st" placeholder="N° de TVA intracommunautaire (si soumis à la TVA)">
+  <label>Taux de TVA par défaut</label><select id="sr"></select>
   <label>Mon logo (facultatif, image PNG ou JPG)</label>
   <div><img id="lp" alt="" style="max-height:60px;max-width:200px;display:none;margin:4px 0"></div>
   <input id="sl" type="file" accept="image/*" onchange="chargeLogo(event)">
@@ -74,6 +79,14 @@ const eur=n=>(Number(n)||0).toLocaleString("fr-FR",{minimumFractionDigits:2,maxi
 const dfr=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)?d.split("-").reverse().join("/"):"";
 let DB=null,S={},F=[],cur=null;
 let LOGO=null;
+const DEF={sv:"franchise",sr:"20"};
+const TX=[["20","20 %"],["10","10 %"],["5.5","5,5 %"],["2.1","2,1 %"],["8.5","8,5 % (DOM)"],["0","0 %"]];
+const ass=()=>S.sv=="assujetti";
+const calcT=(L,taux)=>{const ht=Math.round(L.reduce((s,l)=>s+l.q*l.pu,0)*100)/100,tva=Math.round(ht*taux)/100;return{ht,tva,ttc:Math.round((ht+tva)*100)/100}};
+const txt=t=>String(Number(t)||0).replace(".",",");
+TX.forEach(([v,l])=>{$("sr").add(new Option(l,v));$("tv").add(new Option(l,v))});
+function majTva(){$("tvbox").hidden=!ass();if(document.activeElement!==$("tv"))$("tv").value=S.sr||"20";
+ document.querySelectorAll("#lg .lp").forEach(x=>x.placeholder=ass()?"Prix unit. € HT":"Prix unit. €");calc()}
 const logoOk=l=>typeof l=="string"&&/^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(l);
 
 // Base locale (navigateur de l'appareil) : même interface que la base partagée
@@ -82,7 +95,7 @@ function mkDB(){const subs=[],all=()=>JSON.parse(localStorage.facturation||"{}")
   onSnapshot:cb=>{const f=()=>{const v=all()[p];cb({exists:!!v,data:()=>v})};subs.push(f);f()}}),
   collection:c=>({onSnapshot:cb=>{const f=()=>{const o=all();cb({docs:Object.keys(o).filter(k=>k.startsWith(c+"/")).map(k=>({id:k.slice(c.length+1),data:()=>o[k]}))})};subs.push(f);f()}})}}
 function exporte(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([localStorage.facturation||"{}"],{type:"application/json"}));a.download="sauvegarde-facturation-"+new Date().toISOString().slice(0,10)+".json";a.click()}
-function importe(e){const r=new FileReader();r.onload=()=>{try{const o=JSON.parse(r.result);for(const k in o){if(!/^(settings\/main|invoices\/[DF]-\d{4}-\d{3})$/.test(k))throw 0;if(k.startsWith("inv")){const f=o[k];if(!/^\d{4}-\d{2}-\d{2}$/.test(f.date)||!Array.isArray(f.L)||!isFinite(f.total)||f.L.some(l=>!isFinite(l.q)||!isFinite(l.pu)))throw 0}}localStorage.facturation=JSON.stringify(o);location.reload()}catch(x){$("bk").textContent="Fichier invalide"}};r.readAsText(e.target.files[0])}
+function importe(e){const r=new FileReader();r.onload=()=>{try{const o=JSON.parse(r.result);for(const k in o){if(!/^(settings\/main|invoices\/[DF]-\d{4}-\d{3})$/.test(k))throw 0;if(k.startsWith("inv")){const f=o[k];if(!/^\d{4}-\d{2}-\d{2}$/.test(f.date)||!Array.isArray(f.L)||!isFinite(f.total)||f.L.some(l=>!isFinite(l.q)||!isFinite(l.pu))||(f.ht!==undefined&&(!isFinite(f.ht)||!isFinite(f.tva)||!isFinite(f.taux))))throw 0}}localStorage.facturation=JSON.stringify(o);location.reload()}catch(x){$("bk").textContent="Fichier invalide"}};r.readAsText(e.target.files[0])}
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 // onglets
 const T={n1:"v1",n2:"v2",n3:"v3"};
@@ -100,8 +113,8 @@ function chargeLogo(e){const fi=e.target.files[0];if(!fi)return;const r=new File
   c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);
   LOGO=c.toDataURL("image/png");S.logoW=c.width;S.logoH=c.height;majLogo();$("e3").textContent="Logo prêt : clique sur Enregistrer"};
   im.onerror=()=>{$("e3").textContent="Image illisible"};im.src=r.result};r.readAsDataURL(fi)}
-function fillS(){LOGO=S.logo||null;majLogo();["sn","sa","ss","sc","si","sp"].forEach(i=>{if(document.activeElement!==$(i))$(i).value=S[i]||""})}
-async function saveS(){const d={};["sn","sa","ss","sc","si","sp"].forEach(i=>d[i]=$(i).value.trim());if(logoOk(LOGO)){d.logo=LOGO;d.logoW=S.logoW;d.logoH=S.logoH}
+function fillS(){LOGO=S.logo||null;majLogo();["sn","sa","ss","sc","si","sp","sv","st","sr"].forEach(i=>{if(document.activeElement!==$(i))$(i).value=S[i]||DEF[i]||""});majTva()}
+async function saveS(){const d={};["sn","sa","ss","sc","si","sp","sv","st","sr"].forEach(i=>d[i]=$(i).value.trim());if(logoOk(LOGO)){d.logo=LOGO;d.logoW=S.logoW;d.logoH=S.logoH}
  try{await DB.doc("settings/main").set(d);$("e3").textContent="✅ Enregistré"}catch(e){$("e3").textContent="Erreur d'enregistrement"}}
 // lignes
 function addL(d="",q=1,p=""){const r=document.createElement("div");r.className="row";
@@ -109,8 +122,9 @@ function addL(d="",q=1,p=""){const r=document.createElement("div");r.className="
  r.querySelector(".ld").value=d;r.querySelector(".lq").value=q;r.querySelector(".lp").value=p;
  r.querySelector("button").onclick=()=>{r.remove();calc()};r.addEventListener("input",calc);$("lg").append(r);calc()}
 function lignes(){return[...document.querySelectorAll("#lg .row")].map(r=>({d:r.querySelector(".ld").value.trim(),q:+r.querySelector(".lq").value||0,pu:+r.querySelector(".lp").value||0})).filter(l=>l.d&&l.q&&l.pu)}
-const tot=L=>L.reduce((s,l)=>s+l.q*l.pu,0);
-function calc(){$("tot").textContent=eur(tot(lignes()))}
+function tot(L){return L.reduce((s,l)=>s+l.q*l.pu,0)}
+function calc(){const L=lignes();if(ass()){const c=calcT(L,+$("tv").value);$("tot").textContent=`${eur(c.ht)} HT + ${eur(c.tva)} TVA = ${eur(c.ttc)} TTC`}else $("tot").textContent=eur(tot(L))}
+$("tv").onchange=calc;
 $("dt").value=new Date().toISOString().slice(0,10);addL();
 // création
 async function creer(){
@@ -118,10 +132,10 @@ async function creer(){
  if(!cn||!L.length){$("e2").textContent="Il faut un client et au moins une ligne complète.";return}
  if(!S.sn||!S.ss){$("e2").textContent="Remplis d'abord « Mon entreprise ».";return}
  const an=($("dt").value||"").slice(0,4)||new Date().getFullYear();
- const type=$("ty").value,P=type=="devis"?"D":"F";
+ const type=$("ty").value,P=type=="devis"?"D":"F",rate=ass()?+$("tv").value:0,c=calcT(L,rate);
  const n=F.filter(f=>f.num.startsWith(P+"-"+an)).length+1;
  const num=`${P}-${an}-${String(n).padStart(3,"0")}`;
- try{await DB.doc("invoices/"+num).set({num,type,date:$("dt").value,cn,ca:$("ca").value.trim(),ce:$("ce").value.trim(),pay:$("pay").value,L,total:tot(L),paid:false});
+ try{await DB.doc("invoices/"+num).set({num,type,date:$("dt").value,cn,ca:$("ca").value.trim(),ce:$("ce").value.trim(),pay:$("pay").value,L,regime:ass()?"assujetti":"franchise",taux:rate,ht:c.ht,tva:c.tva,total:c.ttc,paid:false});
   $("e2").textContent="";$("cn").value=$("ca").value=$("ce").value="";$("lg").innerHTML="";addL();$("n1").click();voir(num)}
  catch(e){$("e2").textContent="Erreur d'enregistrement."}}
 // liste
@@ -142,21 +156,21 @@ $("tb").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)re
 // facture affichée + texte
 function texte(f){const e=S;return[
 `${f.type=="devis"?"DEVIS":"FACTURE"} ${f.num}`,`Date : ${dfr(f.date)}`,"",
-`${e.sn||""}`,`${e.sa||""}`,`SIRET : ${e.ss||""}`,`${e.sc||""}`,"",
+`${e.sn||""}`,`${e.sa||""}`,`SIRET : ${e.ss||""}`,f.regime=="assujetti"&&e.st?`N° TVA : ${e.st}`:"",`${e.sc||""}`,"",
 `Client : ${f.cn}`,`${f.ca||""}`,"",
 ...f.L.map(l=>`- ${l.d} : ${l.q} x ${eur(l.pu)} = ${eur(l.q*l.pu)}`),"",
-`TOTAL${f.type=="devis"?"":" À PAYER"} : ${eur(f.total)}`,"TVA non applicable, art. 293 B du CGI.","",
+...(f.regime=="assujetti"?[`Total HT : ${eur(f.ht)}`,`TVA ${txt(f.taux)} % : ${eur(f.tva)}`,`TOTAL TTC${f.type=="devis"?"":" À PAYER"} : ${eur(f.total)}`]:[`TOTAL${f.type=="devis"?"":" À PAYER"} : ${eur(f.total)}`,"TVA non applicable, art. 293 B du CGI."]),"",
 f.type=="devis"?"Devis valable 30 jours. Bon pour accord (date, signature) :":`Conditions : ${f.pay}.`,e.si&&f.type!="devis"?`Virement : IBAN ${e.si}`:"",
 f.type=="devis"?"":"Pas d'escompte pour paiement anticipé. En cas de retard de paiement : pénalité égale à 3 fois le taux d'intérêt légal et indemnité forfaitaire de recouvrement de 40 €."].filter((x,i,a)=>x!==""||a[i-1]!=="").join("\n")}
 function voir(num){const f=F.find(x=>x.num==num);if(!f)return;cur=num;const e=S;
  $("doc").hidden=$("docbtn").hidden=false;
- const dv=f.type=="devis";
+ const dv=f.type=="devis",A=f.regime=="assujetti";
  $("doc").innerHTML=`<h2>${dv?"DEVIS":"FACTURE"} ${esc(f.num)}</h2><div>Date : ${dfr(f.date)}</div><br>
- ${logoOk(e.logo)?`<img src="${e.logo}" alt="" style="max-height:70px;max-width:220px;display:block;margin-bottom:8px">`:""}<b>${esc(e.sn)}</b><br>${esc(e.sa)}<br>SIRET : ${esc(e.ss)}<br>${esc(e.sc)}<br>${e.sp?esc(e.sp):""}<br><br>
+ ${logoOk(e.logo)?`<img src="${e.logo}" alt="" style="max-height:70px;max-width:220px;display:block;margin-bottom:8px">`:""}<b>${esc(e.sn)}</b><br>${esc(e.sa)}<br>SIRET : ${esc(e.ss)}<br>${f.regime=="assujetti"&&e.st?`N° TVA : ${esc(e.st)}<br>`:""}${esc(e.sc)}<br>${e.sp?esc(e.sp):""}<br><br>
  <b>Client :</b> ${esc(f.cn)}<br>${esc(f.ca)}<br>${esc(f.ce)}<br><br>
- <table><tr><th>Description</th><th>Qté</th><th>Prix unit.</th><th>Total</th></tr>${f.L.map(l=>`<tr><td>${esc(l.d)}</td><td>${Number(l.q)||0}</td><td>${eur(l.pu)}</td><td>${eur(l.q*l.pu)}</td></tr>`).join("")}</table>
- <h3 style="text-align:right">TOTAL${dv?"":" À PAYER"} : ${eur(f.total)}</h3>
- <small>TVA non applicable, art. 293 B du CGI.<br>${dv?"Devis valable 30 jours.<br><br>Bon pour accord (date et signature du client) :":`Conditions : ${esc(f.pay)}.${e.si?`<br>Virement : IBAN ${esc(e.si)}`:""}<br>Pas d'escompte pour paiement anticipé. En cas de retard de paiement : pénalité égale à 3 fois le taux d'intérêt légal et indemnité forfaitaire de recouvrement de 40 €.`}</small>`;
+ <table><tr><th>Description</th><th>Qté</th><th>Prix unit.${A?" HT":""}</th><th>Total${A?" HT":""}</th></tr>${f.L.map(l=>`<tr><td>${esc(l.d)}</td><td>${Number(l.q)||0}</td><td>${eur(l.pu)}</td><td>${eur(l.q*l.pu)}</td></tr>`).join("")}</table>
+ ${A?`<div style="text-align:right">Total HT : ${eur(f.ht)}<br>TVA ${txt(f.taux)} % : ${eur(f.tva)}</div>`:""}<h3 style="text-align:right">TOTAL${A?" TTC":""}${dv?"":" À PAYER"} : ${eur(f.total)}</h3>
+ <small>${A?"":"TVA non applicable, art. 293 B du CGI.<br>"}${dv?"Devis valable 30 jours.<br><br>Bon pour accord (date et signature du client) :":`Conditions : ${esc(f.pay)}.${e.si?`<br>Virement : IBAN ${esc(e.si)}`:""}<br>Pas d'escompte pour paiement anticipé. En cas de retard de paiement : pénalité égale à 3 fois le taux d'intérêt légal et indemnité forfaitaire de recouvrement de 40 €.`}</small>`;
  $("doc").scrollIntoView({behavior:"smooth"})}
 function dlPdf(){const f=F.find(x=>x.num==cur);if(!f)return;if(!window.jspdf){window.print();return}
  fabPdf(window.jspdf.jsPDF,f,S).save((f.type=="devis"?"Devis-":"Facture-")+f.num+".pdf")}
