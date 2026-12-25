@@ -13,6 +13,7 @@ jobs:
   desktop:
     needs: release
     strategy:
+      fail-fast: false
       matrix: { os: [windows-latest, macos-latest, ubuntu-latest] }
     runs-on: ${{ matrix.os }}
     steps:
@@ -24,8 +25,9 @@ jobs:
       - name: Envoi sur la release
         shell: bash
         run: |
+          shopt -s nullglob
           for f in dist/*.exe dist/*.dmg dist/*.AppImage dist/*.deb; do
-            [ -f "$f" ] && gh release upload "$TAG" "$f" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload "$TAG" "$f" --repo "$GITHUB_REPOSITORY" --clobber
           done
         env: { GH_TOKEN: "${{ github.token }}", TAG: "${{ github.ref_name }}" }
   android:
