@@ -1,7 +1,7 @@
 {
   "name": "facturation",
-  "productName": "Facturation",
-  "version": "1.2.0",
+  "productName": "KYJBAN Facture",
+  "version": "1.3.0",
   "description": "Devis et factures pour micro-entrepreneur, PDF et e-mail",
   "main": "main.js",
   "author": { "name": "mistergwadadi", "email": "mistergwadadi@users.noreply.github.com" },
@@ -11,7 +11,7 @@
   "devDependencies": { "electron": "^33.2.0", "electron-builder": "^25.1.8" },
   "build": {
     "appId": "fr.mistergwadadi.facturation",
-    "productName": "Facturation",
+    "productName": "KYJBAN Facture",
     "icon": "icon-512.png",
     "files": ["main.js", "index.html", "pdf.js", "jspdf.umd.min.js", "icon-*.png"],
     "directories": { "output": "dist" },

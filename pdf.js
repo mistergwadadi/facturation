@@ -6,7 +6,7 @@ function fabPdf(JS,f,S){
  const eur=n=>(n||0).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2}).replace(/[\u202f\u00a0]/g," ")+" EUR";
  const dfr=x=>x?x.split("-").reverse().join("/"):"";
  const t=(s,x,yy,o)=>d.text(String(s??""),x,yy,o);
- d.setFont("helvetica","bold").setFontSize(20).setTextColor(11,95,255);t((dv?"DEVIS ":"FACTURE ")+f.num,M,y);
+ d.setFont("helvetica","bold").setFontSize(20).setTextColor(11,138,43);t((dv?"DEVIS ":"FACTURE ")+f.num,M,y);
  d.setFont("helvetica","normal").setFontSize(10).setTextColor(60);t("Date : "+dfr(f.date),W-M,y,{align:"right"});
  y+=12;d.setTextColor(0).setFont("helvetica","bold").setFontSize(11);t(S.sn,M,y);
  d.setFont("helvetica","normal").setFontSize(10);
@@ -14,7 +14,7 @@ function fabPdf(JS,f,S){
  let yc=y-8;d.setFont("helvetica","bold");t("Client",120,yc+=0);d.setFont("helvetica","normal");
  [f.cn,f.ca,f.ce].filter(Boolean).forEach(l=>t(l,120,yc+=5));
  y=Math.max(y,yc)+12;
- d.setFillColor(11,95,255).rect(M,y,W-2*M,8,"F");d.setTextColor(255).setFont("helvetica","bold");
+ d.setFillColor(11,138,43).rect(M,y,W-2*M,8,"F");d.setTextColor(255).setFont("helvetica","bold");
  t("Description",M+2,y+5.5);t("Qté",125,y+5.5,{align:"right"});t("Prix unit."+(A?" HT":""),152,y+5.5,{align:"right"});t("Total"+(A?" HT":""),W-M-2,y+5.5,{align:"right"});
  y+=8;d.setTextColor(0).setFont("helvetica","normal");
  f.L.forEach(l=>{const dl=d.splitTextToSize(l.d,95);const h=dl.length*5+3;
