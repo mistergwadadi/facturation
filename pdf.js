@@ -1,6 +1,8 @@
 // Génère le PDF d'un devis/facture (jsPDF). f = document, S = entreprise.
 function fabPdf(JS,f,S){
  const d=new JS({unit:"mm",format:"a4"}),dv=f.type=="devis",W=210,M=18;let y=22;
+ if(/^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(S.logo||"")&&S.logoW>0&&S.logoH>0){
+  const h=Math.min(20,60*S.logoH/S.logoW),w=h*S.logoW/S.logoH;d.addImage(S.logo,"PNG",M,10,w,h);y=40}
  const eur=n=>(n||0).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2}).replace(/[\u202f\u00a0]/g," ")+" EUR";
  const dfr=x=>x?x.split("-").reverse().join("/"):"";
  const t=(s,x,yy,o)=>d.text(String(s??""),x,yy,o);
@@ -9,7 +11,7 @@ function fabPdf(JS,f,S){
  y+=12;d.setTextColor(0).setFont("helvetica","bold").setFontSize(11);t(S.sn,M,y);
  d.setFont("helvetica","normal").setFontSize(10);
  [S.sa,"SIRET : "+(S.ss||""),S.sc,S.sp].filter(Boolean).forEach(l=>t(l,M,y+=5));
- let yc=34;d.setFont("helvetica","bold");t("Client",120,yc+=0);d.setFont("helvetica","normal");
+ let yc=y-8;d.setFont("helvetica","bold");t("Client",120,yc+=0);d.setFont("helvetica","normal");
  [f.cn,f.ca,f.ce].filter(Boolean).forEach(l=>t(l,120,yc+=5));
  y=Math.max(y,yc)+12;
  d.setFillColor(11,95,255).rect(M,y,W-2*M,8,"F");d.setTextColor(255).setFont("helvetica","bold");

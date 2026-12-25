@@ -1,7 +1,7 @@
 {
   "name": "facturation",
   "productName": "Facturation",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Devis et factures pour micro-entrepreneur, PDF et e-mail",
   "main": "main.js",
   "author": { "name": "mistergwadadi", "email": "mistergwadadi@users.noreply.github.com" },

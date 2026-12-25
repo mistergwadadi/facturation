@@ -58,6 +58,10 @@ table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px so
   <input id="sc" placeholder="Téléphone ou e-mail">
   <input id="si" placeholder="IBAN (facultatif, pour le virement)">
   <input id="sp" placeholder="Activité (ex : Dépannage informatique et réseau)">
+  <label>Mon logo (facultatif, image PNG ou JPG)</label>
+  <div><img id="lp" alt="" style="max-height:60px;max-width:200px;display:none;margin:4px 0"></div>
+  <input id="sl" type="file" accept="image/*" onchange="chargeLogo(event)">
+  <button class="alt" type="button" onclick="LOGO=null;S.logo=null;majLogo()">Retirer le logo</button><br>
   <button onclick="saveS()">Enregistrer</button> <span id="e3"></span>
  </div>
 </section>
@@ -69,6 +73,8 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const eur=n=>(Number(n)||0).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
 const dfr=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)?d.split("-").reverse().join("/"):"";
 let DB=null,S={},F=[],cur=null;
+let LOGO=null;
+const logoOk=l=>typeof l=="string"&&/^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(l);
 
 // Base locale (navigateur de l'appareil) : même interface que la base partagée
 function mkDB(){const subs=[],all=()=>JSON.parse(localStorage.facturation||"{}"),save=o=>{localStorage.facturation=JSON.stringify(o);subs.forEach(f=>f())};
@@ -88,8 +94,14 @@ for(const k in T)$(k).onclick=()=>{for(const j in T){$(T[j]).hidden=j!=k;$(j).cl
  DB.doc("settings/main").onSnapshot(s=>{S=s.exists?s.data():{};fillS();if(!s.exists&&!$("sn").value)$("n3").click()});
  DB.collection("invoices").onSnapshot(s=>{F=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.num<b.num?1:-1);aff()});
 })();
-function fillS(){["sn","sa","ss","sc","si","sp"].forEach(i=>{if(document.activeElement!==$(i))$(i).value=S[i]||""})}
-async function saveS(){const d={};["sn","sa","ss","sc","si","sp"].forEach(i=>d[i]=$(i).value.trim());
+function majLogo(){const p=$("lp");if(logoOk(LOGO)){p.src=LOGO;p.style.display="block"}else{p.removeAttribute("src");p.style.display="none"}}
+function chargeLogo(e){const fi=e.target.files[0];if(!fi)return;const r=new FileReader();
+ r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,400/im.width,200/im.height),c=document.createElement("canvas");
+  c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);
+  LOGO=c.toDataURL("image/png");S.logoW=c.width;S.logoH=c.height;majLogo();$("e3").textContent="Logo prêt : clique sur Enregistrer"};
+  im.onerror=()=>{$("e3").textContent="Image illisible"};im.src=r.result};r.readAsDataURL(fi)}
+function fillS(){LOGO=S.logo||null;majLogo();["sn","sa","ss","sc","si","sp"].forEach(i=>{if(document.activeElement!==$(i))$(i).value=S[i]||""})}
+async function saveS(){const d={};["sn","sa","ss","sc","si","sp"].forEach(i=>d[i]=$(i).value.trim());if(logoOk(LOGO)){d.logo=LOGO;d.logoW=S.logoW;d.logoH=S.logoH}
  try{await DB.doc("settings/main").set(d);$("e3").textContent="✅ Enregistré"}catch(e){$("e3").textContent="Erreur d'enregistrement"}}
 // lignes
 function addL(d="",q=1,p=""){const r=document.createElement("div");r.className="row";
@@ -140,7 +152,7 @@ function voir(num){const f=F.find(x=>x.num==num);if(!f)return;cur=num;const e=S;
  $("doc").hidden=$("docbtn").hidden=false;
  const dv=f.type=="devis";
  $("doc").innerHTML=`<h2>${dv?"DEVIS":"FACTURE"} ${esc(f.num)}</h2><div>Date : ${dfr(f.date)}</div><br>
- <b>${esc(e.sn)}</b><br>${esc(e.sa)}<br>SIRET : ${esc(e.ss)}<br>${esc(e.sc)}<br>${e.sp?esc(e.sp):""}<br><br>
+ ${logoOk(e.logo)?`<img src="${e.logo}" alt="" style="max-height:70px;max-width:220px;display:block;margin-bottom:8px">`:""}<b>${esc(e.sn)}</b><br>${esc(e.sa)}<br>SIRET : ${esc(e.ss)}<br>${esc(e.sc)}<br>${e.sp?esc(e.sp):""}<br><br>
  <b>Client :</b> ${esc(f.cn)}<br>${esc(f.ca)}<br>${esc(f.ce)}<br><br>
  <table><tr><th>Description</th><th>Qté</th><th>Prix unit.</th><th>Total</th></tr>${f.L.map(l=>`<tr><td>${esc(l.d)}</td><td>${Number(l.q)||0}</td><td>${eur(l.pu)}</td><td>${eur(l.q*l.pu)}</td></tr>`).join("")}</table>
  <h3 style="text-align:right">TOTAL${dv?"":" À PAYER"} : ${eur(f.total)}</h3>
