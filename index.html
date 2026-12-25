@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="fr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#0b5fff"><meta name="apple-mobile-web-app-capable" content="yes"><title>Facturation micro-entreprise</title>
 <meta name="claude:search" content="Application de facturation pour micro-entrepreneur français. On renseigne son entreprise, on crée des factures numérotées avec les mentions légales (TVA non applicable art. 293 B), on suit les factures payées ou impayées et le chiffre d'affaires. Style sobre, bleu et blanc, comme un petit logiciel de devis et factures.">
 <style>
@@ -66,8 +66,8 @@ table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px so
 <script>
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const eur=n=>(n||0).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
-const dfr=d=>d?d.split("-").reverse().join("/"):"";
+const eur=n=>(Number(n)||0).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
+const dfr=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)?d.split("-").reverse().join("/"):"";
 let DB=null,S={},F=[],cur=null;
 
 // Base locale (navigateur de l'appareil) : même interface que la base partagée
@@ -76,7 +76,7 @@ function mkDB(){const subs=[],all=()=>JSON.parse(localStorage.facturation||"{}")
   onSnapshot:cb=>{const f=()=>{const v=all()[p];cb({exists:!!v,data:()=>v})};subs.push(f);f()}}),
   collection:c=>({onSnapshot:cb=>{const f=()=>{const o=all();cb({docs:Object.keys(o).filter(k=>k.startsWith(c+"/")).map(k=>({id:k.slice(c.length+1),data:()=>o[k]}))})};subs.push(f);f()}})}}
 function exporte(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([localStorage.facturation||"{}"],{type:"application/json"}));a.download="sauvegarde-facturation-"+new Date().toISOString().slice(0,10)+".json";a.click()}
-function importe(e){const r=new FileReader();r.onload=()=>{try{JSON.parse(r.result);localStorage.facturation=r.result;location.reload()}catch(x){$("bk").textContent="Fichier invalide"}};r.readAsText(e.target.files[0])}
+function importe(e){const r=new FileReader();r.onload=()=>{try{const o=JSON.parse(r.result);for(const k in o){if(!/^(settings\/main|invoices\/[DF]-\d{4}-\d{3})$/.test(k))throw 0;if(k.startsWith("inv")){const f=o[k];if(!/^\d{4}-\d{2}-\d{2}$/.test(f.date)||!Array.isArray(f.L)||!isFinite(f.total)||f.L.some(l=>!isFinite(l.q)||!isFinite(l.pu)))throw 0}}localStorage.facturation=JSON.stringify(o);location.reload()}catch(x){$("bk").textContent="Fichier invalide"}};r.readAsText(e.target.files[0])}
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 // onglets
 const T={n1:"v1",n2:"v2",n3:"v3"};
@@ -142,7 +142,7 @@ function voir(num){const f=F.find(x=>x.num==num);if(!f)return;cur=num;const e=S;
  $("doc").innerHTML=`<h2>${dv?"DEVIS":"FACTURE"} ${esc(f.num)}</h2><div>Date : ${dfr(f.date)}</div><br>
  <b>${esc(e.sn)}</b><br>${esc(e.sa)}<br>SIRET : ${esc(e.ss)}<br>${esc(e.sc)}<br>${e.sp?esc(e.sp):""}<br><br>
  <b>Client :</b> ${esc(f.cn)}<br>${esc(f.ca)}<br>${esc(f.ce)}<br><br>
- <table><tr><th>Description</th><th>Qté</th><th>Prix unit.</th><th>Total</th></tr>${f.L.map(l=>`<tr><td>${esc(l.d)}</td><td>${l.q}</td><td>${eur(l.pu)}</td><td>${eur(l.q*l.pu)}</td></tr>`).join("")}</table>
+ <table><tr><th>Description</th><th>Qté</th><th>Prix unit.</th><th>Total</th></tr>${f.L.map(l=>`<tr><td>${esc(l.d)}</td><td>${Number(l.q)||0}</td><td>${eur(l.pu)}</td><td>${eur(l.q*l.pu)}</td></tr>`).join("")}</table>
  <h3 style="text-align:right">TOTAL${dv?"":" À PAYER"} : ${eur(f.total)}</h3>
  <small>TVA non applicable, art. 293 B du CGI.<br>${dv?"Devis valable 30 jours.<br><br>Bon pour accord (date et signature du client) :":`Conditions : ${esc(f.pay)}.${e.si?`<br>Virement : IBAN ${esc(e.si)}`:""}<br>Pas d'escompte pour paiement anticipé. En cas de retard de paiement : pénalité égale à 3 fois le taux d'intérêt légal et indemnité forfaitaire de recouvrement de 40 €.`}</small>`;
  $("doc").scrollIntoView({behavior:"smooth"})}
